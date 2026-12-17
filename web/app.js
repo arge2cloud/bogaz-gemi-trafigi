@@ -376,6 +376,85 @@
     if (prev != null && store.has(prev)) draw(store.get(prev), Date.now());
     renderList();
   }
+  // ===================== GEMİ FOTOĞRAFI (Wikimedia Commons) =====================
+  // Yalnızca açık lisanslı Commons fotoğrafları. Önce IMO numarasının kategorisine, IMO yoksa
+  // tam ad eşleşen "AD (ship, YIL)" kategorisine bakılır; birden çok aday varsa yanlış eşleşmemek için gösterilmez.
+  var COMMONS = 'https://commons.wikimedia.org/w/api.php';
+  var photoCache = new Map();   // anahtar -> { node, state }
+  function commons(params) {
+    var q = Object.keys(params).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]); }).join('&');
+    return fetch(COMMONS + '?' + q + '&format=json&formatversion=2&origin=*').then(function (r) { if (!r.ok) throw new Error('commons ' + r.status); return r.json(); });
+  }
+  function stripHtml(s) { var d = document.createElement('div'); d.innerHTML = String(s || ''); return (d.textContent || '').replace(/\s+/g, ' ').trim(); }
+  function filesIn(cat) {
+    return commons({ action: 'query', generator: 'categorymembers', gcmtitle: cat, gcmtype: 'file', gcmlimit: 20, gcmsort: 'timestamp', gcmdir: 'desc',
+      prop: 'imageinfo', iiprop: 'url|mime|extmetadata', iiurlwidth: 640 }).then(function (j) {
+      var pages = (j.query && j.query.pages) || [];
+      return pages.map(function (p) { var ii = p.imageinfo && p.imageinfo[0]; return ii && /^image\/(jpeg|png|webp)$/.test(ii.mime) ? { title: p.title, ii: ii } : null; }).filter(Boolean);
+    });
+  }
+  function subcats(cat) {
+    return commons({ action: 'query', list: 'categorymembers', cmtitle: cat, cmtype: 'subcat', cmlimit: 20 }).then(function (j) {
+      return ((j.query && j.query.categorymembers) || []).map(function (m) { return m.title; });
+    });
+  }
+  function shipCat(t) { return /\((ship|vessel|boat),? ?\d{4}\)$/i.test(t) || /\(ship\)$/i.test(t); }
+  function byImo(imo) {
+    var cat = 'Category:IMO ' + imo;
+    return filesIn(cat).then(function (f) {
+      if (f.length) return f[0];
+      return subcats(cat).then(function (sc) {
+        sc = sc.filter(shipCat).concat(sc.filter(function (x) { return !shipCat(x); }));
+        if (!sc.length) return null;
+        return filesIn(sc[0]).then(function (f2) { return f2[0] || null; });
+      });
+    });
+  }
+  function byName(name) {
+    var n = String(name || '').trim().replace(/\s+/g, ' ');
+    if (n.length < 4 || /^\d+$/.test(n)) return Promise.resolve(null);
+    return commons({ action: 'query', list: 'search', srnamespace: 14, srlimit: 20, srsearch: 'intitle:"' + n.replace(/"/g, '') + '"' }).then(function (j) {
+      var want = n.toLocaleUpperCase('en-US');
+      var hits = ((j.query && j.query.search) || []).map(function (s) { return s.title; }).filter(function (t) {
+        var m = /^Category:(.+?) \((ship|vessel|boat),? ?\d{4}\)$/i.exec(t);
+        return m && m[1].toLocaleUpperCase('en-US').replace(/\s+/g, ' ') === want;
+      });
+      if (hits.length !== 1) return null;   // hiç yok ya da aynı adlı birden çok gemi: gösterme
+      return filesIn(hits[0]).then(function (f) { return f[0] || null; });
+    });
+  }
+  function photoKey(v) { return v.imo ? 'imo:' + v.imo : (v.name ? 'name:' + String(v.name).trim().toUpperCase() : null); }
+  function photoNode(v) {
+    var key = photoKey(v);
+    if (!key) return null;
+    var hit = photoCache.get(key);
+    if (hit) return hit.node;
+    var node = document.createElement('figure');
+    node.className = 'dphoto loading';
+    node.innerHTML = '<div class="ph">Fotoğraf aranıyor…</div>';
+    var entry = { node: node, state: 'loading' };
+    photoCache.set(key, entry);
+    var job = v.imo ? byImo(v.imo).then(function (f) { return f || (v.name ? byName(v.name) : null); }) : byName(v.name);
+    job.then(function (f) {
+      if (!f) throw new Error('none');
+      var md = f.ii.extmetadata || {};
+      var who = stripHtml(md.Artist && md.Artist.value) || 'Bilinmiyor';
+      var lic = stripHtml(md.LicenseShortName && md.LicenseShortName.value) || 'lisans dosya sayfasında';
+      var page = f.ii.descriptionurl || ('https://commons.wikimedia.org/wiki/' + encodeURIComponent(f.title));
+      var src = f.ii.thumburl || f.ii.url;
+      node.className = 'dphoto';
+      node.innerHTML = '<a href="' + esc(page) + '" target="_blank" rel="noopener"><img alt="' + esc(v.name || 'Gemi') + ' fotoğrafı" src="' + esc(src) + '"></a>' +
+        '<figcaption>Fotoğraf: ' + esc(who.slice(0, 80)) + ' · ' + esc(lic) + ' · <a href="' + esc(page) + '" target="_blank" rel="noopener">Wikimedia Commons</a></figcaption>';
+      entry.state = 'ok';
+    }).catch(function (e) {
+      node.className = 'dphoto none';
+      node.innerHTML = '<div class="ph">Açık kaynaklarda bu geminin fotoğrafı bulunamadı.</div>';
+      entry.state = 'none';
+      if (e && e.message !== 'none') { entry.state = 'error'; photoCache.delete(key); }   // ağ hatası: sonraki tıklamada yeniden dene
+    });
+    return node;
+  }
+
   function renderDetail() {
     var v = store.get(selected), d = $('detail');
     if (!v) { d.hidden = true; return; }
@@ -406,6 +485,8 @@
       '<dl class="kv">' + rows.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('') + '</dl>' +
       '<div class="dact"><button class="btn small" id="dFollow" aria-pressed="' + follow + '">' + (follow ? 'Takibi bırak' : 'Haritada takip et') + '</button>' +
       '<button class="btn small" id="dZoom">Gemiye git</button></div>';
+    var ph = photoNode(v), sub = d.querySelector('.dsub');
+    if (ph && sub) sub.insertAdjacentElement('afterend', ph);
     $('dClose').onclick = closeDetail;
     $('dFollow').onclick = function () { follow = !follow; if (follow) { var e = view.get(selected); if (e) map.panTo(e.marker.getLatLng()); } renderDetail(); };
     $('dZoom').onclick = function () { var e = view.get(selected); if (e) map.flyTo(e.marker.getLatLng(), Math.max(map.getZoom(), 15), { duration: 0.8 }); };

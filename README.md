@@ -65,6 +65,8 @@ ve depoda anahtar yoktur.
 
 Sayfa açılışta tarayıcıdan konum izni ister; izin verilirse ve konum izlenen bölgedeyse harita oraya ortalanır. Sol üstteki hedef düğmesi ("Konumuma git") haritayı tekrar konuma getirir.
 
+Gemiye tıklayınca sağdaki ayrıntı panelinde, varsa geminin açık lisanslı fotoğrafı Wikimedia Commons'tan gösterilir (önce IMO numarasıyla, IMO yoksa birebir ad eşleşmesiyle aranır; fotoğrafçı ve lisans altında yazılır). Bulunamazsa "fotoğraf bulunamadı" yazar.
+
 ## Ayarlar (ortam değişkenleri)
 
 | Değişken | Varsayılan | Açıklama |

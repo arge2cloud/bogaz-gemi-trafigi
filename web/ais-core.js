@@ -300,6 +300,7 @@
     if (p.class) u.cls = String(p.class).replace(/^class\s*/i, '').toUpperCase();
     if (p.kind && p.kind !== 'vessel') u.kind = String(p.kind);
     if (p.source) u.source = String(p.source);
+    if (num(p.imo)) u.imo = num(p.imo);
     return u;
   }
 
