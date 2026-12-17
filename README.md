@@ -63,6 +63,8 @@ Pages'te `server.js` olmadığı için sayfa **Otomatik** kaynakta önce sunucuy
 doğrudan Open Waters'a bağlanır, o da olmazsa açıkça "Demo" yazan simülasyona geçer. API anahtarı gerekmez
 ve depoda anahtar yoktur.
 
+Sayfa açılışta tarayıcıdan konum izni ister; izin verilirse ve konum izlenen bölgedeyse harita oraya ortalanır. Sol üstteki hedef düğmesi ("Konumuma git") haritayı tekrar konuma getirir.
+
 ## Ayarlar (ortam değişkenleri)
 
 | Değişken | Varsayılan | Açıklama |

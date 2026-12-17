@@ -60,6 +60,52 @@
   }).setView([41.06, 29.05], 11);
   map.attributionControl.setPrefix(false);
 
+  // ===================== KONUM =====================
+  // Açılışta ziyaretçinin konumunu ister; izin verilirse haritayı oraya ortalar ve yakınlaştırır.
+  // İzin yoksa ya da konum izlenen bölgenin dışındaysa Boğaz görünümü olduğu gibi kalır.
+  var meLayer = null, meMsgTimer = null;
+  function meMsg(text) {
+    var el = $('mapMsg'); if (!el) return;
+    el.textContent = text; el.hidden = !text;
+    clearTimeout(meMsgTimer);
+    if (text) meMsgTimer = setTimeout(function () { el.hidden = true; }, 6000);
+  }
+  function locateMe(userAsked) {
+    if (!navigator.geolocation) { if (userAsked) meMsg('Bu tarayıcı konum bilgisini desteklemiyor.'); return; }
+    if (userAsked) meMsg('Konumun aranıyor…');
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      var ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
+      var acc = Math.max(10, Math.min(pos.coords.accuracy || 50, 5000));
+      if (meLayer) map.removeLayer(meLayer);
+      meLayer = L.layerGroup([
+        L.circle(ll, { radius: acc, color: '#1a73e8', weight: 1, fillColor: '#1a73e8', fillOpacity: 0.12, interactive: false }),
+        L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#1a73e8', fillOpacity: 1 }).bindTooltip('Konumun')
+      ]).addTo(map);
+      if (map.options.maxBounds && !L.latLngBounds(map.options.maxBounds).contains(ll)) {
+        meMsg('Konumun izlenen bölgenin (İstanbul Boğazı ve Adalar) dışında, harita Boğaz\'da kaldı.');
+        return;
+      }
+      map.setView(ll, Math.max(map.getZoom(), 14));
+      meMsg('');
+    }, function (err) {
+      if (userAsked) meMsg(err && err.code === 1 ? 'Konum izni verilmedi. Tarayıcı ayarlarından bu siteye konum izni verebilirsin.' : 'Konum alınamadı, biraz sonra tekrar dene.');
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+  }
+  var LocateCtl = L.Control.extend({
+    options: { position: 'topleft' },
+    onAdd: function () {
+      var box = L.DomUtil.create('div', 'leaflet-bar leaflet-control');
+      var a = L.DomUtil.create('a', 'locate-btn', box);
+      a.href = '#'; a.title = 'Konumuma git'; a.setAttribute('role', 'button'); a.setAttribute('aria-label', 'Konumuma git');
+      a.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="2" fill="none"/></svg>';
+      L.DomEvent.disableClickPropagation(box);
+      L.DomEvent.on(a, 'click', function (e) { L.DomEvent.preventDefault(e); locateMe(true); });
+      return box;
+    }
+  });
+  new LocateCtl().addTo(map);
+  locateMe(false);
+
   // Kara poligonları (OSM): döşemeler yüklenmezse taban harita bunlardır.
   map.createPane('land'); map.getPane('land').style.zIndex = 150;
   map.createPane('fallback'); map.getPane('fallback').style.zIndex = 390; map.getPane('fallback').style.pointerEvents = 'none';

@@ -150,3 +150,5 @@ legend{font-weight:700;padding:0 6px}
   .ship svg{transition:none}
   .pill.live i{animation:none}
 }
+
+.locate-btn{display:flex!important;align-items:center;justify-content:center;color:#333}
