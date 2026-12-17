@@ -399,17 +399,24 @@
     });
   }
   function shipCat(t) { return /\((ship|vessel|boat),? ?\d{4}\)$/i.test(t) || /\(ship\)$/i.test(t); }
-  function byImo(imo) {
-    var cat = 'Category:IMO ' + imo;
+  // Kategoride dosya yoksa alt kategorilere iner (ör. "AD (ship, 2013)" > "AD (ship, 2013) in Rotterdam").
+  // Bir geminin kategorisinin alt kategorileri aynı gövdeye ait olduğundan derinlik sınırlı inmek güvenli.
+  function deepFile(cat, depth) {
     return filesIn(cat).then(function (f) {
       if (f.length) return f[0];
+      if (depth <= 0) return null;
       return subcats(cat).then(function (sc) {
-        sc = sc.filter(shipCat).concat(sc.filter(function (x) { return !shipCat(x); }));
-        if (!sc.length) return null;
-        return filesIn(sc[0]).then(function (f2) { return f2[0] || null; });
+        sc = sc.filter(shipCat).concat(sc.filter(function (x) { return !shipCat(x); })).slice(0, 4);
+        var i = 0;
+        function next() {
+          if (i >= sc.length) return null;
+          return deepFile(sc[i++], depth - 1).then(function (r) { return r || next(); });
+        }
+        return next();
       });
     });
   }
+  function byImo(imo) { return deepFile('Category:IMO ' + imo, 3); }
   function byName(name) {
     var n = String(name || '').trim().replace(/\s+/g, ' ');
     if (n.length < 4 || /^\d+$/.test(n)) return Promise.resolve(null);
@@ -420,7 +427,7 @@
         return m && m[1].toLocaleUpperCase('en-US').replace(/\s+/g, ' ') === want;
       });
       if (hits.length !== 1) return null;   // hiç yok ya da aynı adlı birden çok gemi: gösterme
-      return filesIn(hits[0]).then(function (f) { return f[0] || null; });
+      return deepFile(hits[0], 2);
     });
   }
   function photoKey(v) { return v.imo ? 'imo:' + v.imo : (v.name ? 'name:' + String(v.name).trim().toUpperCase() : null); }
