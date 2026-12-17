@@ -1,0 +1,16 @@
+{
+  "name": "bogaz-gemi-trafigi",
+  "version": "1.0.0",
+  "description": "İstanbul Boğazı ve Adalar çevresindeki gemileri OpenStreetMap üzerinde canlı AIS verisiyle gösteren web sitesi",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node test/nmea.test.js && node test/server.test.js && node test/ui.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "25.0.1",
+    "ws": "8.18.0"
+  }
+}

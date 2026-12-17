@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Boğaz ve Adalar gemi trafiği</title>
+<meta name="claude:search" content="İstanbul Boğazı ve Marmara'daki Adalar çevresinde seyreden gemileri OpenStreetMap haritası üzerinde canlı AIS verisiyle gösteren gemi takip ekranı. Gemiler tipine göre renkli, rotasına dönük oklar olarak görünür; liste, arama, tip filtresi ve gemi ayrıntı kartı vardır. Canlı veri yokken simülasyonla çalışır. Gemi izleme, AIS haritası, deniz trafiği.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b3954'/%3E%3Cpath d='M16 4 L23 25 L16 21 L9 25 Z' fill='%23ff5a1f'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 L24 27 L16 22 L8 27 Z"/></svg>
+    <div>
+      <h1>Boğaz ve Adalar gemi trafiği</h1>
+      <p class="sub">İstanbul Boğazı · Marmara, Adalar kesimi</p>
+    </div>
+  </div>
+  <div class="stat" aria-live="polite">
+    <span id="pill" class="pill wait"><i></i><b id="pillText">Bağlanıyor</b></span>
+    <span class="cnt"><b id="cTotal">0</b> gemi</span>
+    <span class="cnt hide-sm"><b id="cMoving">0</b> seyirde</span>
+    <span class="cnt hide-sm"><b id="cStill">0</b> demirde / bağlı</span>
+  </div>
+  <div class="actions">
+    <button id="btnList" class="btn" aria-pressed="true" aria-controls="panel">Liste</button>
+    <button id="btnSettings" class="btn" aria-haspopup="dialog">Ayarlar</button>
+  </div>
+</header>
+
+<div id="banner" class="banner" hidden>
+  <p id="bannerText"></p>
+  <button id="bannerBtn" class="btn small">Ayarlar</button>
+</div>
+
+<main class="stage">
+  <div id="map" aria-label="Gemi haritası"></div>
+  <div id="mapMsg" class="mapmsg" hidden></div>
+
+  <aside id="panel" class="panel" aria-label="Gemi listesi">
+    <div class="sheet-handle" id="sheetHandle" aria-hidden="true"></div>
+    <section id="detail" class="detail" hidden></section>
+    <div class="listhead">
+      <input id="q" type="search" placeholder="Gemi adı, MMSI veya çağrı işareti" aria-label="Gemi ara" autocomplete="off">
+      <div class="row">
+        <label class="sortlbl" for="sort">Sırala</label>
+        <select id="sort">
+          <option value="speed">Hıza göre</option>
+          <option value="name">Ada göre</option>
+          <option value="recent">Son rapora göre</option>
+          <option value="type">Tipe göre</option>
+        </select>
+      </div>
+      <div id="chips" class="chips" role="group" aria-label="Gemi tipi filtresi"></div>
+    </div>
+    <ul id="list" class="list"></ul>
+    <p class="foot">Harita © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap katkıcıları</a>. AIS verisi <span id="srcName">—</span>. Seyir ve çatışmadan kaçınma amacıyla kullanılamaz.</p>
+  </aside>
+</main>
+
+<div id="settings" class="modal" role="dialog" aria-modal="true" aria-labelledby="setTitle" hidden>
+  <div class="modal-card">
+    <h2 id="setTitle">Ayarlar</h2>
+    <fieldset>
+      <legend>Veri kaynağı</legend>
+      <label class="opt"><input type="radio" name="src" value="auto" checked> <span><b>Otomatik</b> Kendi sunucunuz varsa onu, yoksa Open Waters'ı dener; ikisi de yoksa demoya geçer.</span></label>
+      <label class="opt"><input type="radio" name="src" value="server"> <span><b>Kendi sunucum</b> Bu sayfayı yayınlayan server.js üzerinden (önerilen).</span></label>
+      <label class="opt"><input type="radio" name="src" value="direct"> <span><b>Open Waters (doğrudan)</b> Tarayıcı doğrudan bağlanır, sunucu gerekmez.</span></label>
+      <label class="opt"><input type="radio" name="src" value="demo"> <span><b>Demo</b> Simülasyon verisi, gerçek gemiler değil.</span></label>
+    </fieldset>
+    <label class="field">Open Waters kişisel anahtarı (isteğe bağlı)
+      <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="Boş bırakılırsa anonim bağlanılır">
+      <small>Anahtar gerekmez; anonim erişim bu bölge için yeterlidir. Daha yüksek limit isterseniz <a href="https://openwaters.io/ais/token/" target="_blank" rel="noopener">ücretsiz kişisel anahtar</a> alıp buraya yapıştırabilirsiniz. Yalnızca bu tarayıcıda saklanır.</small>
+    </label>
+    <fieldset>
+      <legend>Görünüm</legend>
+      <label class="chk"><input id="optTrails" type="checkbox" checked> Geçmiş izleri göster</label>
+      <label class="chk"><input id="optLabels" type="checkbox" checked> Yakınlaşınca gemi adlarını göster</label>
+      <label class="chk"><input id="optDR" type="checkbox" checked> Raporlar arasında tahmini konum (hız ve rotadan)</label>
+      <label class="chk"><input id="optBox" type="checkbox"> İzlenen bölgenin sınırını göster</label>
+      <label class="field inline">Demo hızı
+        <select id="demoSpeed"><option value="1">Gerçek zaman</option><option value="5">5 kat</option><option value="20">20 kat</option></select>
+      </label>
+    </fieldset>
+    <div class="modal-actions">
+      <button id="setCancel" class="btn">Vazgeç</button>
+      <button id="setSave" class="btn primary">Kaydet ve bağlan</button>
+    </div>
+  </div>
+</div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="ais-core.js"></script>
+<script src="region-data.js"></script>
+<script src="demo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
