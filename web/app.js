@@ -448,10 +448,26 @@
       var who = stripHtml(md.Artist && md.Artist.value) || 'Bilinmiyor';
       var lic = stripHtml(md.LicenseShortName && md.LicenseShortName.value) || 'lisans dosya sayfasında';
       var page = f.ii.descriptionurl || ('https://commons.wikimedia.org/wiki/' + encodeURIComponent(f.title));
-      var src = f.ii.thumburl || f.ii.url;
+      // Önizleme adresindeki izleme parametrelerini at; yüklenemezse Commons'un kendi yönlendirmesini dene.
+      var src = String(f.ii.thumburl || f.ii.url).split('?')[0];
+      var alt = 'https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(f.title.replace(/^File:/, '')) + '?width=500';
       node.className = 'dphoto';
-      node.innerHTML = '<a href="' + esc(page) + '" target="_blank" rel="noopener"><img alt="' + esc(v.name || 'Gemi') + ' fotoğrafı" src="' + esc(src) + '"></a>' +
+      node.innerHTML = '<a href="' + esc(page) + '" target="_blank" rel="noopener"></a>' +
         '<figcaption>Fotoğraf: ' + esc(who.slice(0, 80)) + ' · ' + esc(lic) + ' · <a href="' + esc(page) + '" target="_blank" rel="noopener">Wikimedia Commons</a></figcaption>';
+      var img = new Image();
+      img.alt = (v.name || 'Gemi') + ' fotoğrafı';
+      img.referrerPolicy = 'no-referrer';
+      img.decoding = 'async';
+      var triedAlt = false;
+      img.onerror = function () {
+        if (!triedAlt) { triedAlt = true; img.src = alt; return; }
+        img.remove();
+        var ph = document.createElement('div'); ph.className = 'ph';
+        ph.textContent = 'Fotoğraf şu an yüklenemedi, Commons bağlantısından açılabilir.';
+        node.insertBefore(ph, node.firstChild);
+      };
+      img.src = src;
+      node.firstChild.appendChild(img);
       entry.state = 'ok';
     }).catch(function (e) {
       node.className = 'dphoto none';
